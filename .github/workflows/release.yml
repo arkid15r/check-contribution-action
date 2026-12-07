@@ -27,10 +27,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install pipx and Poetry
+        env:
+          PIPX_BIN_DIR: ${{ runner.temp }}/pipx/bin
+          PIPX_HOME: ${{ runner.temp }}/pipx
         run: |
           python -m pip install --user pipx
           python -m pipx ensurepath
           pipx install poetry
+          echo "${PIPX_BIN_DIR}" >> "${GITHUB_PATH}"
 
       - name: Configure Poetry
         run: |

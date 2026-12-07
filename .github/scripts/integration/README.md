@@ -7,6 +7,7 @@ Scripts create real issues, branches, and pull requests in the repository, run t
 ## Running
 
 - **CI:** runs on `workflow_dispatch`, pushes to `main`, and PRs that touch action sources or these scripts.
+- **Skip:** include `[skip integration]` in the push commit message, or in the pull request title. Matching is case-insensitive. `workflow_dispatch` ignores the flag. Unit tests in the CI workflow still run.
 - **Locally:** requires `GH_TOKEN` (or `GITHUB_TOKEN`), `GITHUB_RUN_ID`, `GITHUB_WORKSPACE`, and `GITHUB_REPOSITORY`. Example:
 
   ```bash
