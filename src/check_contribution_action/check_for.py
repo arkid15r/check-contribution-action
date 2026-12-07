@@ -10,6 +10,10 @@ CHECK_FOR_NAMES: frozenset[str] = frozenset(
     }
 )
 
+DEFAULT_ERROR_MESSAGE_HEADER = (
+    "Unfortunately, this PR does not meet our contributing guidelines:"
+)
+
 DEFAULT_ERROR_MESSAGES: dict[str, str] = {
     "commit_sign_off": (
         "One or more commits are missing or have an invalid Signed-off-by trailer."

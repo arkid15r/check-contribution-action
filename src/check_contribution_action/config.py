@@ -3,7 +3,11 @@
 import logging
 import os
 
-from check_contribution_action.check_for import CHECK_FOR_NAMES, DEFAULT_ERROR_MESSAGES
+from check_contribution_action.check_for import (
+    CHECK_FOR_NAMES,
+    DEFAULT_ERROR_MESSAGE_HEADER,
+    DEFAULT_ERROR_MESSAGES,
+)
 from check_contribution_action.skip_users_file import load_skip_users_from_file_path
 
 logger = logging.getLogger(__name__)
@@ -31,6 +35,9 @@ class Config:
         self.close_on = self.parse_close_on()
         self.skip_bot_authors = self.get_boolean_input("skip_bot_authors", True)
         self.errors = self.load_errors()
+        self.error_message_header = self.get_input(
+            "error_message_header", DEFAULT_ERROR_MESSAGE_HEADER
+        )
         self.validate_enabled_checks()
         self.validate_close_on()
 

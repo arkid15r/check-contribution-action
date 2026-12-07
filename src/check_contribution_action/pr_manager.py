@@ -64,7 +64,7 @@ class PrManager:
 
     def build_failure_message(self, validation_result: ValidationResult) -> str:
         """Build an aggregated comment listing all failed checks."""
-        lines = ["Contribution validation failed:", ""]
+        lines = [self.config.error_message_header, ""]
         for result in validation_result.failed_results:
             lines.append(f"- {result.name}: {self.get_check_message(result)}")
             for detail in result.details:

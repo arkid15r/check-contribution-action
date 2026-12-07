@@ -37,6 +37,12 @@ inputs:
     default: >-
       This PR must be linked to an issue or include a valid closing issue
       reference in the description.
+  error_message_header:
+    description: >-
+      First line of the comment posted when contribution validation fails.
+      Used as provided. A blank line is inserted after this text.
+    required: false
+    default: 'Unfortunately, this PR does not meet our contributing guidelines:'
   error_target_branch:
     description: Error message when target_branch check fails
     required: false

@@ -5,7 +5,10 @@ from unittest.mock import patch
 
 import pytest
 
-from check_contribution_action.check_for import DEFAULT_ERROR_MESSAGES
+from check_contribution_action.check_for import (
+    DEFAULT_ERROR_MESSAGE_HEADER,
+    DEFAULT_ERROR_MESSAGES,
+)
 from check_contribution_action.config import Config
 
 BASE_ENV = {
@@ -56,6 +59,7 @@ class TestConfig:
             assert config.skip_bot_authors is True
             assert config.has_enabled_checks is True
             assert config.errors == DEFAULT_ERROR_MESSAGES
+            assert config.error_message_header == DEFAULT_ERROR_MESSAGE_HEADER
 
     def test_skip_users_parsing(self):
         """Test parsing of comma-separated skip users."""
@@ -193,6 +197,18 @@ class TestConfig:
             assert config.errors["issue_reference"] == "Custom reference message"
             assert config.errors["issue_assignee"] == "Custom assignee message"
             assert config.errors["commit_signature"] == "Custom signature message"
+
+    def test_custom_error_message_header(self):
+        """Test custom validation failure header."""
+        with patch.dict(
+            os.environ,
+            {
+                **BASE_ENV,
+                "INPUT_ERROR_MESSAGE_HEADER": "Custom failure header",
+            },
+        ):
+            config = Config()
+            assert config.error_message_header == "Custom failure header"
 
     def test_skip_users_file_path_only(self, tmp_path):
         """Test parsing of skip users from file only."""

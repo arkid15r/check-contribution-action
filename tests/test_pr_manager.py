@@ -98,10 +98,30 @@ class TestPrManager:
         pr_manager = PrManager(mock_config)
         message = pr_manager.build_failure_message(validation_result)
 
+        assert message.startswith(
+            "Unfortunately, this PR does not meet our contributing guidelines:\n\n"
+        )
         assert "commit_signature" in message
         assert "commit_sign_off" in message
         assert "abc123" in message
         assert "def456" in message
+
+    def test_build_failure_message_uses_configured_header(self, mock_config):
+        """Test failure comment starts with the configured header as provided."""
+        mock_config.error_message_header = "Custom failure header"
+        validation_result = make_validation_result(
+            CheckResult(
+                name="commit_signature",
+                passed=False,
+                reason=UNSIGNED_COMMITS_REASON,
+            )
+        )
+
+        pr_manager = PrManager(mock_config)
+        message = pr_manager.build_failure_message(validation_result)
+
+        assert message.startswith("Custom failure header\n\n")
+        assert "commit_signature" in message
 
     def test_get_check_message_issue_reference(self, mock_config):
         """Test issue reference failures use the configured message."""

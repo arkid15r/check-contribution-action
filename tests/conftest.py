@@ -26,6 +26,9 @@ def mock_config():
         "commit_signature": "Commit signature message",
         "commit_sign_off": "Commit sign-off message",
     }
+    config.error_message_header = (
+        "Unfortunately, this PR does not meet our contributing guidelines:"
+    )
     config.target_branches = []
     config.check_target_branch = False
     config.has_enabled_checks = False

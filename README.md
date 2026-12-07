@@ -74,7 +74,7 @@ Set `close_on` to close the PR when specific checks fail. Supported values:
 
 Other validation failures only receive a comment unless listed in `close_on`.
 
-Customize failure comments with `error_{check_name}` inputs (for example `error_issue_reference`, `error_commit_sign_off`). Each input maps to the same name used in `check_for` and `close_on`.
+Customize failure comments with `error_message_header` and `error_{check_name}` inputs (for example `error_issue_reference`, `error_commit_sign_off`). `error_message_header` is the first line of the failure comment and is posted as provided. Each `error_{check_name}` input maps to the same name used in `check_for` and `close_on`. The default header is `Unfortunately, this PR does not meet our contributing guidelines:`.
 
 ### Check execution
 
