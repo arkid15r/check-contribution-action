@@ -1,5 +1,5 @@
 # python 3.15.2-alpine3.24 multi-arch index (amd64 and arm64 release builds)
-FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+FROM python:3.16.0a2-alpine3.24@sha256:ccab9cdd439368f389d4821cd5a04019269ef716ce3d540b33361e3339a38325
 
 RUN apk add --no-cache \
     build-base \
