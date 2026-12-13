@@ -3,6 +3,7 @@
 import logging
 import re
 
+from github import GithubException
 from github.Commit import Commit
 from github.PullRequest import PullRequest
 
@@ -26,9 +27,14 @@ MERGE_SUBJECT_RE = re.compile(
 
 
 def load_pull_request_commits(pull_request: PullRequest) -> list[CommitInfo]:
-    """Load PR commits from the GitHub API, excluding merge commits."""
+    """Load PR commits from the GitHub API.
+
+    Merge commits and commits already on the repository default branch are
+    excluded.
+    """
     commits = [commit_info_from_github(commit) for commit in pull_request.get_commits()]
     commits = without_merge_commits(commits)
+    commits = without_default_branch_commits(pull_request, commits)
     logger.info(
         "Loaded %s commit(s) from pull request #%s",
         len(commits),
@@ -47,6 +53,56 @@ def without_merge_commits(commits: list[CommitInfo]) -> list[CommitInfo]:
             ", ".join(commit.sha for commit in merge_commits),
         )
     return [commit for commit in commits if not commit.is_merge]
+
+
+def without_default_branch_commits(
+    pull_request: PullRequest, commits: list[CommitInfo]
+) -> list[CommitInfo]:
+    """Return commits that are not already on the repository default branch.
+
+    PRs between non-default branches (for example syncing a feature branch with
+    the default branch) list commits that were validated when they landed on the
+    default branch. Those are dropped here. When the PR targets the default
+    branch, GitHub already lists only commits missing from it, so no lookup is
+    made. If the comparison cannot be loaded completely, all commits are kept.
+    """
+    repo = pull_request.base.repo
+    default_branch = repo.default_branch
+    if not commits or pull_request.base.ref == default_branch:
+        return commits
+
+    try:
+        comparison = repo.compare(default_branch, pull_request.head.sha)
+        new_shas = {commit.sha for commit in comparison.commits}
+        total_commits = comparison.total_commits
+    except GithubException as error:
+        logger.warning(
+            "Could not compare PR head with default branch %s; "
+            "checking all commits: %s",
+            default_branch,
+            error,
+        )
+        return commits
+
+    if len(new_shas) < total_commits:
+        logger.warning(
+            "Comparison with default branch %s listed %s of %s commit(s); "
+            "checking all commits",
+            default_branch,
+            len(new_shas),
+            total_commits,
+        )
+        return commits
+
+    existing = [commit for commit in commits if commit.sha not in new_shas]
+    if existing:
+        logger.info(
+            "Excluding %s commit(s) already on default branch %s: %s",
+            len(existing),
+            default_branch,
+            ", ".join(commit.sha for commit in existing),
+        )
+    return [commit for commit in commits if commit.sha in new_shas]
 
 
 def commit_is_verified(commit: Commit) -> bool:

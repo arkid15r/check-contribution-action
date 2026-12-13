@@ -4,7 +4,7 @@ GitHub Action for validating contribution requirements: issue linkage, commit si
 
 Configure which checks run via the required `check_for` input.
 
-Sign-off and signature checks load **PR commits from the GitHub API** (`pulls/{number}/commits`). No `actions/checkout` step is required. Merge commits (for example from GitHub’s “Update branch”) are excluded from `commit_signature` and `commit_sign_off`.
+Sign-off and signature checks load **PR commits from the GitHub API** (`pulls/{number}/commits`). No `actions/checkout` step is required. Merge commits (for example from GitHub’s “Update branch”) are excluded from `commit_signature` and `commit_sign_off`. So are commits already on the repository default branch: when a PR targets another branch (for example syncing a feature branch with `main`), commits it brings in from the default branch were validated when they landed there and are not checked again. If the action cannot compare the PR head with the default branch, it checks every commit.
 
 ## Usage
 

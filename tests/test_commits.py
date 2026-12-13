@@ -3,6 +3,7 @@
 from pathlib import Path
 from unittest.mock import Mock
 
+from github import GithubException
 import pytest
 
 from check_contribution_action.commits import (
@@ -14,6 +15,7 @@ from check_contribution_action.commits import (
     parse_raw_commit_object,
     parse_sign_offs,
     split_headers_and_message,
+    without_default_branch_commits,
     without_merge_commits,
 )
 from check_contribution_action.models import CommitInfo
@@ -45,6 +47,35 @@ def make_github_commit(
     commit.parents = [Mock()] if parents is None else parents
     commit.raw_data = {}
     return commit
+
+
+def make_pull_request(*, base_ref: str = "main", default_branch: str = "main") -> Mock:
+    """Build a PyGithub-like pull request object."""
+    pull_request = Mock()
+    pull_request.number = 42
+    pull_request.base.ref = base_ref
+    pull_request.base.repo.default_branch = default_branch
+    pull_request.head.sha = "head-sha"
+    return pull_request
+
+
+def make_comparison(shas: list[str], total_commits: int | None = None) -> Mock:
+    """Build a PyGithub-like comparison object listing commits by SHA."""
+    comparison = Mock()
+    comparison.commits = [Mock(sha=sha) for sha in shas]
+    comparison.total_commits = len(shas) if total_commits is None else total_commits
+    return comparison
+
+
+def make_commit_info(sha: str) -> CommitInfo:
+    """Build a non-merge :class:`CommitInfo` with the given SHA."""
+    return CommitInfo(
+        sha=sha,
+        author_name="Jane Doe",
+        author_email="jane@example.com",
+        message="Add feature",
+        signed=True,
+    )
 
 
 class TestCommitInfoFromGithub:
@@ -220,8 +251,7 @@ class TestLoadPullRequestCommits:
 
     def test_loads_all_pull_request_commits(self):
         """Test commits are loaded from the pull request API."""
-        pull_request = Mock()
-        pull_request.number = 42
+        pull_request = make_pull_request()
         pull_request.get_commits.return_value = [
             make_github_commit(sha="sha1"),
             make_github_commit(sha="sha2", verified=True),
@@ -236,8 +266,7 @@ class TestLoadPullRequestCommits:
 
     def test_excludes_merge_commits(self):
         """Test merge commits are omitted from the returned list."""
-        pull_request = Mock()
-        pull_request.number = 42
+        pull_request = make_pull_request()
         pull_request.get_commits.return_value = [
             make_github_commit(sha="feature", verified=True),
             make_github_commit(
@@ -251,6 +280,87 @@ class TestLoadPullRequestCommits:
         commits = load_pull_request_commits(pull_request)
 
         assert [commit.sha for commit in commits] == ["feature"]
+
+    def test_excludes_default_branch_commits(self):
+        """Test commits already on the default branch are omitted."""
+        pull_request = make_pull_request(base_ref="feature/o11y")
+        pull_request.get_commits.return_value = [
+            make_github_commit(sha="from-main"),
+            make_github_commit(sha="sync"),
+        ]
+        pull_request.base.repo.compare.return_value = make_comparison(["sync"])
+
+        commits = load_pull_request_commits(pull_request)
+
+        assert [commit.sha for commit in commits] == ["sync"]
+        pull_request.base.repo.compare.assert_called_once_with("main", "head-sha")
+
+
+class TestWithoutDefaultBranchCommits:
+    """Test cases for excluding commits already on the default branch."""
+
+    def test_skips_lookup_when_targeting_default_branch(self):
+        """Test PRs into the default branch keep all commits without an API call."""
+        pull_request = make_pull_request()
+        commits = [make_commit_info("sha1"), make_commit_info("sha2")]
+
+        assert without_default_branch_commits(pull_request, commits) == commits
+        pull_request.base.repo.compare.assert_not_called()
+
+    def test_skips_lookup_without_commits(self):
+        """Test empty commit lists do not trigger an API call."""
+        pull_request = make_pull_request(base_ref="feature")
+
+        assert without_default_branch_commits(pull_request, []) == []
+        pull_request.base.repo.compare.assert_not_called()
+
+    def test_keeps_only_commits_missing_from_default_branch(self):
+        """Test commits reachable from the default branch are dropped."""
+        pull_request = make_pull_request(base_ref="feature")
+        pull_request.base.repo.compare.return_value = make_comparison(
+            ["new1", "merge", "new2"]
+        )
+        commits = [
+            make_commit_info("old1"),
+            make_commit_info("new1"),
+            make_commit_info("old2"),
+            make_commit_info("new2"),
+        ]
+
+        result = without_default_branch_commits(pull_request, commits)
+
+        assert [commit.sha for commit in result] == ["new1", "new2"]
+        pull_request.base.repo.compare.assert_called_once_with("main", "head-sha")
+
+    def test_uses_repository_default_branch(self):
+        """Test the comparison uses the repository default branch name."""
+        pull_request = make_pull_request(base_ref="develop", default_branch="trunk")
+        pull_request.base.repo.compare.return_value = make_comparison(["new"])
+
+        result = without_default_branch_commits(
+            pull_request, [make_commit_info("old"), make_commit_info("new")]
+        )
+
+        assert [commit.sha for commit in result] == ["new"]
+        pull_request.base.repo.compare.assert_called_once_with("trunk", "head-sha")
+
+    def test_keeps_all_commits_when_comparison_fails(self):
+        """Test API errors fall back to checking every commit."""
+        pull_request = make_pull_request(base_ref="feature")
+        pull_request.base.repo.compare.side_effect = GithubException(404, "Not Found")
+        commits = [make_commit_info("sha1"), make_commit_info("sha2")]
+
+        assert without_default_branch_commits(pull_request, commits) == commits
+
+    def test_keeps_all_commits_when_comparison_is_incomplete(self):
+        """Test a truncated comparison falls back to checking every commit."""
+        pull_request = make_pull_request(base_ref="feature")
+        pull_request.base.repo.compare.return_value = make_comparison(
+            ["sha2"], total_commits=10001
+        )
+        commits = [make_commit_info("sha1"), make_commit_info("sha2")]
+
+        assert without_default_branch_commits(pull_request, commits) == commits
 
 
 class TestSplitHeadersAndMessage:
