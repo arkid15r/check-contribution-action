@@ -2,6 +2,11 @@ version: 2
 updates:
   - package-ecosystem: docker
     directory: /
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
     schedule:
       day: thursday
       interval: weekly
