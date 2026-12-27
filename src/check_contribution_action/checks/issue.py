@@ -13,6 +13,7 @@ from check_contribution_action.failure_reasons import (
     ASSIGNEE_MISMATCH_REASON,
     GITHUB_CLOSING_LINK_ERROR,
     ISSUE_HAS_NO_ASSIGNEE_REASON,
+    ISSUE_LOOKUP_ERROR,
     NO_CORRESPONDING_ISSUE_REASON,
     NO_ISSUE_FOR_ASSIGNEE_REASON,
     NO_LINKED_ISSUE_REASON,
@@ -74,6 +75,10 @@ query GetIssue($owner: String!, $repo: String!, $issueNumber: Int!) {
 """
 
 
+class IssueLookupError(Exception):
+    """Raised when an issue lookup fails without confirming the issue is missing."""
+
+
 @dataclass
 class IssueLookupResult:
     """Internal result for issue discovery steps."""
@@ -82,6 +87,7 @@ class IssueLookupResult:
     reason: str | None = None
     issue: GitHubIssue | None = None
     issue_number: int | None = None
+    is_error: bool = False
 
 
 def success_check_name(config: Config) -> str:
@@ -187,9 +193,16 @@ class IssueCheck:
                 reason=NO_CORRESPONDING_ISSUE_REASON,
             )
 
-        issue = self.get_issue_by_number(
-            pull_request, github, reference_result.issue_number
-        )
+        try:
+            issue = self.get_issue_by_number(
+                pull_request, github, reference_result.issue_number
+            )
+        except IssueLookupError:
+            return IssueLookupResult(
+                passed=False,
+                reason=ISSUE_LOOKUP_ERROR,
+                is_error=True,
+            )
         if issue is None:
             logger.warning(
                 "PR #%s references issue #%s but it was not found",
@@ -304,6 +317,7 @@ class IssueCheck:
                 return IssueLookupResult(
                     passed=False,
                     reason=GITHUB_CLOSING_LINK_ERROR,
+                    is_error=True,
                 )
             if linked_issues:
                 issue_number = linked_issues[0]["number"]
@@ -325,12 +339,17 @@ class IssueCheck:
             return IssueLookupResult(
                 passed=False,
                 reason=GITHUB_CLOSING_LINK_ERROR,
+                is_error=True,
             )
 
     def get_issue_by_number(
         self, pull_request: PullRequest, github: Github, issue_number: int
     ) -> GitHubIssue | None:
-        """Fetch an issue by number from the same repository."""
+        """Fetch an issue by number from the same repository.
+
+        Returns ``None`` only when GitHub confirms the issue does not exist.
+        Any other failure raises :class:`IssueLookupError`.
+        """
         try:
             repo = pull_request.base.repo
             owner, repo_name = repo.full_name.split("/")
@@ -346,15 +365,11 @@ class IssueCheck:
                 input={"query": ISSUE_BY_NUMBER_QUERY, "variables": variables},
             )
 
-            if "errors" in response:
-                logger.error(
-                    "GraphQL errors when fetching issue #%s: %s",
-                    issue_number,
-                    response["errors"],
-                )
-                return None
+            errors = response.get("errors")
+            if errors and not is_issue_not_found(errors):
+                raise IssueLookupError(f"GraphQL errors: {errors}")
 
-            issue_data = response.get("data", {}).get("repository", {}).get("issue")
+            issue_data = response["data"]["repository"]["issue"]
             if not issue_data:
                 logger.warning(
                     "Issue #%s not found in repository %s",
@@ -375,7 +390,7 @@ class IssueCheck:
                 issue_number,
                 error,
             )
-            return None
+            raise IssueLookupError(str(error)) from error
 
     def validate_assignee(
         self, pull_request: PullRequest, issue: GitHubIssue | None
@@ -430,13 +445,21 @@ class IssueCheck:
         if not config.check_issue_reference:
             if reason == NO_CORRESPONDING_ISSUE_REASON:
                 reason = NO_ISSUE_FOR_ASSIGNEE_REASON
-            elif reason == GITHUB_CLOSING_LINK_ERROR:
-                reason = NO_ISSUE_FOR_ASSIGNEE_REASON
         return CheckResult(
             name=check_name,
             passed=result.passed,
             reason=reason,
+            is_error=result.is_error,
         )
+
+
+def is_issue_not_found(errors: list[dict]) -> bool:
+    """Return whether GraphQL errors only report that the issue does not exist."""
+    return all(
+        error.get("type") == "NOT_FOUND"
+        and error.get("path") == ["repository", "issue"]
+        for error in errors
+    )
 
 
 def get_linked_issues_via_graphql(

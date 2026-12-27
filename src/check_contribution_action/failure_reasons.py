@@ -10,6 +10,8 @@ NO_ISSUE_FOR_ASSIGNEE_REASON = "No issue to validate assignee"
 
 GITHUB_CLOSING_LINK_ERROR = "Error checking GitHub closing issue link"
 
+ISSUE_LOOKUP_ERROR = "Error looking up referenced issue"
+
 ASSIGNEE_MISMATCH_REASON = "Assignee mismatch"
 
 ISSUE_HAS_NO_ASSIGNEE_REASON = "Issue has no assignee"

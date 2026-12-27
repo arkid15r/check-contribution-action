@@ -61,7 +61,7 @@ With `skip_bot_authors` enabled (the default), listing bot accounts in `skip_use
 - `commit_sign_off` — all non-merge commits must include a Signed-off-by trailer
 - `commit_signature` — all non-merge commits must be GPG or SSH signed
 - `issue_assignee` — linked issue assignee must match the PR author (resolves the issue the same way as `issue_reference`)
-- `issue_reference` — PR must reference a corresponding issue via GitHub linking or a closing reference in the PR description. When GitHub closing-link lookup fails (API error), the action does not fall back to parsing the PR description.
+- `issue_reference` — PR must reference a corresponding issue via GitHub linking or a closing reference in the PR description. When GitHub closing-link lookup fails (API error), the action does not fall back to parsing the PR description. The workflow fails, but the PR is not commented on or closed for it.
 - `target_branch` — PR must target one of the branches listed in `target_branches` (also requires `target_branches`)
 
 Set `close_on` to close the PR when specific checks fail. Supported values:
@@ -72,7 +72,7 @@ Set `close_on` to close the PR when specific checks fail. Supported values:
 - `issue_reference` — no corresponding issue found via linking or PR description reference
 - `target_branch` — PR targets a disallowed branch
 
-Other validation failures only receive a comment unless listed in `close_on`.
+Other validation failures only receive a comment unless listed in `close_on`. Issue lookup errors (GitHub API failures) are not validation failures: they fail the workflow without a comment or closing the PR, and re-running the workflow repeats the check.
 
 Customize failure comments with `error_message_header` and `error_{check_name}` inputs (for example `error_issue_reference`, `error_commit_sign_off`). `error_message_header` is the first line of the failure comment and is posted as provided. Each `error_{check_name}` input maps to the same name used in `check_for` and `close_on`. The default header is `Unfortunately, this PR does not meet our contributing guidelines:`.
 
@@ -82,7 +82,7 @@ Author and assignee skips run first. The action exits successfully without runni
 
 Enabled checks then run in a fixed order: issue-related rules (branch, issue resolution, assignee), then commit signature, then sign-off. Within issue validation, the action stops at the first failure (for example, a bad target branch is reported before issue resolution runs). Each check class returns one result; multiple independent checks (such as `commit_signature` and `commit_sign_off`) can fail in the same run. Merge commits are omitted before signature and sign-off run.
 
-When GitHub closing-link lookup fails with an API error, the action does not fall back to parsing the PR description. That path is covered by unit tests in `tests/test_issue_check.py` (not integration tests, because real GitHub API errors cannot be triggered reliably in CI).
+When GitHub closing-link lookup fails with an API error, the action does not fall back to parsing the PR description. Closing-link and description-reference lookup errors both fail the workflow without commenting on or closing the PR. If another check has a confirmed failure in the same run, that failure is still handled as configured. That path is covered by unit tests in `tests/test_issue_check.py` (not integration tests, because real GitHub API errors cannot be triggered reliably in CI).
 
 ## Development
 

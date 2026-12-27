@@ -137,6 +137,15 @@ def main() -> None:
             logger.info("PR #%s passed all contribution checks", pr_number)
             sys.exit(0)
 
+        for result in validation_result.error_results:
+            logger.error(
+                "Check '%s' could not be completed: %s. Re-run the workflow.",
+                result.name,
+                result.reason,
+            )
+        if not validation_result.failed_results:
+            sys.exit(1)
+
         logger.warning(
             "PR #%s failed %s check(s)",
             pr_number,

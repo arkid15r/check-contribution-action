@@ -7,6 +7,7 @@ import pytest
 from check_contribution_action.checks.base import CheckContext
 from check_contribution_action.checks.issue import (
     IssueCheck,
+    IssueLookupError,
     IssueLookupResult,
     success_check_name,
 )
@@ -14,6 +15,7 @@ from check_contribution_action.failure_reasons import (
     ASSIGNEE_MISMATCH_REASON,
     GITHUB_CLOSING_LINK_ERROR,
     ISSUE_HAS_NO_ASSIGNEE_REASON,
+    ISSUE_LOOKUP_ERROR,
     NO_CORRESPONDING_ISSUE_REASON,
     NO_ISSUE_FOR_ASSIGNEE_REASON,
 )
@@ -383,6 +385,7 @@ class TestIssueCheck:
         result = issue_check.run(make_context(mock_config, mock_github_client, mock_pr))
 
         assert result.passed is False
+        assert result.is_error is True
         assert result.reason == GITHUB_CLOSING_LINK_ERROR
 
     def test_validate_pr_assignee_mismatch(
@@ -505,6 +508,7 @@ class TestIssueCheck:
         result = issue_check.run(make_context(mock_config, mock_github_client, mock_pr))
 
         assert result.passed is False
+        assert result.is_error is True
         assert result.reason == GITHUB_CLOSING_LINK_ERROR
 
     def test_validate_target_branch_no_restrictions(
@@ -694,6 +698,7 @@ class TestIssueCheck:
         result = issue_check.validate_github_closing_link(mock_pr, mock_github_client)
 
         assert result.passed is False
+        assert result.is_error is True
         assert result.reason == GITHUB_CLOSING_LINK_ERROR
 
     def test_get_issue_by_number_graphql_errors(
@@ -702,12 +707,36 @@ class TestIssueCheck:
         """Test issue lookup when GraphQL returns errors."""
         mock_github_client._Github__requester.requestJsonAndCheck.return_value = (
             {},
-            {"errors": [{"message": "Not found"}]},
+            {"errors": [{"message": "Something went wrong"}]},
         )
 
-        issue = issue_check.get_issue_by_number(mock_pr, mock_github_client, 123)
+        with pytest.raises(IssueLookupError):
+            issue_check.get_issue_by_number(mock_pr, mock_github_client, 123)
 
-        assert issue is None
+    @pytest.mark.parametrize(
+        ("path", "is_missing"),
+        [(["repository"], False), (["repository", "issue"], True)],
+    )
+    def test_get_issue_by_number_not_found(
+        self, issue_check, mock_github_client, mock_pr, path, is_missing
+    ):
+        """Test only a missing issue, not a missing repository, returns None."""
+        mock_github_client._Github__requester.requestJsonAndCheck.return_value = (
+            {},
+            {
+                "data": {"repository": {"issue": None}},
+                "errors": [{"path": path, "type": "NOT_FOUND"}],
+            },
+        )
+
+        if is_missing:
+            assert (
+                issue_check.get_issue_by_number(mock_pr, mock_github_client, 123)
+                is None
+            )
+        else:
+            with pytest.raises(IssueLookupError):
+                issue_check.get_issue_by_number(mock_pr, mock_github_client, 123)
 
     def test_get_issue_by_number_missing_issue(
         self, issue_check, mock_github_client, mock_pr
@@ -730,9 +759,8 @@ class TestIssueCheck:
             Exception("Network error")
         )
 
-        issue = issue_check.get_issue_by_number(mock_pr, mock_github_client, 123)
-
-        assert issue is None
+        with pytest.raises(IssueLookupError):
+            issue_check.get_issue_by_number(mock_pr, mock_github_client, 123)
 
     def test_validate_assignee_without_issue(self, issue_check, mock_pr):
         """Test assignee validation when no issue is available."""
@@ -753,6 +781,7 @@ class TestIssueCheck:
         result = issue_check.resolve_corresponding_issue(mock_pr, mock_github_client)
 
         assert result.passed is False
+        assert result.is_error is True
         assert result.reason == GITHUB_CLOSING_LINK_ERROR
 
     def test_resolve_corresponding_issue_referenced_issue_not_found(
@@ -786,7 +815,33 @@ class TestIssueCheck:
         result = issue_check.resolve_corresponding_issue(mock_pr, mock_github_client)
 
         assert result.passed is False
+        assert result.is_error is False
         assert result.reason == NO_CORRESPONDING_ISSUE_REASON
+
+    def test_resolve_corresponding_issue_reference_lookup_error(
+        self, issue_check, mock_github_client, mock_pr
+    ):
+        """Test description reference lookup errors are not policy failures."""
+        mock_pr.body = "This PR fixes #123"
+        mock_github_client._Github__requester.requestJsonAndCheck.side_effect = [
+            (
+                {},
+                {
+                    "data": {
+                        "repository": {
+                            "pullRequest": {"closingIssuesReferences": {"edges": []}}
+                        }
+                    }
+                },
+            ),
+            Exception("Network error"),
+        ]
+
+        result = issue_check.resolve_corresponding_issue(mock_pr, mock_github_client)
+
+        assert result.passed is False
+        assert result.is_error is True
+        assert result.reason == ISSUE_LOOKUP_ERROR
 
     def test_run_lookup_passed_without_issue(
         self, issue_check, mock_config, mock_github_client, mock_pr
@@ -831,10 +886,10 @@ class TestIssueCheck:
         assert result.name == "issue_assignee"
         assert result.reason == NO_ISSUE_FOR_ASSIGNEE_REASON
 
-    def test_assignee_only_graphql_error_uses_assignee_failure(
+    def test_assignee_only_graphql_error_is_lookup_error(
         self, issue_check, mock_config, mock_github_client, mock_pr
     ):
-        """Test assignee-only config maps GraphQL errors to assignee failure."""
+        """Test assignee-only config keeps GraphQL errors distinct from failures."""
         mock_config.check_issue_reference = False
         mock_config.check_issue_assignee = True
         mock_pr.body = "This PR fixes #456"
@@ -847,7 +902,8 @@ class TestIssueCheck:
 
         assert result.passed is False
         assert result.name == "issue_assignee"
-        assert result.reason == NO_ISSUE_FOR_ASSIGNEE_REASON
+        assert result.is_error is True
+        assert result.reason == GITHUB_CLOSING_LINK_ERROR
 
 
 class TestIssueLookupResult:

@@ -478,6 +478,52 @@ class TestMain:
         assert exc_info.value.code == 1
         mock_github_class.assert_not_called()
 
+    @pytest.mark.parametrize("has_policy_failure", [False, True])
+    @patch("check_contribution_action.main.run_checks")
+    @patch("check_contribution_action.main.Github")
+    @patch("check_contribution_action.main.Config")
+    @patch("builtins.open", new_callable=mock_open)
+    @patch.dict(
+        os.environ,
+        {"GITHUB_EVENT_PATH": "/fake/event/path", "INPUT_GITHUB_TOKEN": "test_token"},
+    )
+    def test_main_lookup_error_does_not_close_pr(
+        self,
+        mock_file,
+        mock_config_class,
+        mock_github_class,
+        mock_run_checks,
+        has_policy_failure,
+    ):
+        """Test lookup errors fail the run without commenting on or closing the PR."""
+        mock_config = mock_config_class.return_value
+        mock_config.close_on = ["issue_reference"]
+        mock_config.error_message_header = "Header"
+        mock_config.errors = {}
+        mock_file.return_value.read.return_value = json.dumps(
+            configure_author_skip(mock_config)
+        )
+        pull_request = mock_github_class.return_value.get_repo.return_value.get_pull()
+
+        results = [CheckResult(name="issue_reference", passed=False, is_error=True)]
+        if has_policy_failure:
+            results.append(
+                CheckResult(name="commit_sign_off", passed=False, reason="Missing")
+            )
+        mock_run_checks.return_value = ValidationResult(passed=False, results=results)
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 1
+        pull_request.edit.assert_not_called()
+        if has_policy_failure:
+            pull_request.create_issue_comment.assert_called_once_with(
+                "Header\n\n- commit_sign_off: Missing"
+            )
+        else:
+            pull_request.create_issue_comment.assert_not_called()
+
 
 class TestOrchestration:
     """Test cases for check orchestration helpers."""
