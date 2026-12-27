@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import logging
 from pathlib import Path
 
-from github import Github, GithubException
+from github import Auth, Github, GithubException
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ def fetch_skip_users_from_github(
     ref: str | None = None,
 ) -> list[str]:
     """Fetch and parse skip users from a file in a GitHub repository."""
-    github = Github(github_token)
+    github = Github(auth=Auth.Token(github_token))
     repository = github.get_repo(location.full_name)
     content = repository.get_contents(location.path, **({"ref": ref} if ref else {}))
     if isinstance(content, list):

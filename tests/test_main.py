@@ -122,6 +122,7 @@ class TestMain:
         mock_config.check_target_branch = False
         mock_config.check_commit_signature = True
         mock_config.check_commit_sign_off = False
+        mock_config.github_token = "token"
         mock_file.return_value.read.return_value = json.dumps(
             configure_author_skip(mock_config)
         )
@@ -500,6 +501,7 @@ class TestMain:
         mock_config.close_on = ["issue_reference"]
         mock_config.error_message_header = "Header"
         mock_config.errors = {}
+        mock_config.github_token = "token"
         mock_file.return_value.read.return_value = json.dumps(
             configure_author_skip(mock_config)
         )

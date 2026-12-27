@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 
-from github import Github, PullRequest
+from github import Auth, Github, PullRequest
 
 from check_contribution_action.author_skip import skip_assignee, skip_author
 from check_contribution_action.checks import ALL_CHECKS, CheckContext
@@ -123,7 +123,7 @@ def main() -> None:
         pull_request: PullRequest | None = None
         github: Github | None = None
         if needs_github_client(config):
-            github = Github(config.github_token)
+            github = Github(auth=Auth.Token(config.github_token))
             repo = github.get_repo(repo_name)
             pull_request = repo.get_pull(pr_number)
 
